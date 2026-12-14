@@ -1,0 +1,76 @@
+// Pure decision model: "is the detour to a cheaper station worth it?"
+// No I/O here so it can be unit-tested and reasoned about in isolation.
+
+export type Station = {
+  id: number;
+  name: string;
+  brand: string;
+  pricePerLitre: number; // € posted price (DGEG)
+  lat: number;
+  lng: number;
+  address: string;
+  municipality: string;
+  updatedAt: string;
+};
+
+export type Profile = {
+  fuel: string; // API Aberta fuel slug, e.g. "diesel"
+  litres: number; // litres put in the tank per fill
+  consumptionL100: number; // car consumption, L/100 km
+  radiusKm: number; // straight-line search radius
+  discounts: Record<string, number>; // brand (upper-case) -> € off per litre
+};
+
+export type RankedStation = Station & {
+  km: number; // one-way road km (or estimate)
+  effectivePrice: number; // € per litre after the user's own discount
+  detourCost: number; // € of fuel burned driving there and back
+  totalCost: number; // fill + detour
+  isNearest: boolean; // the baseline: what the user does if they don't bother
+  savingVsNearest: number; // € saved vs filling at the nearest station (negative = loses money)
+  breakEvenLitres: number | null; // min litres for this station to beat the nearest; null = never / not applicable
+};
+
+const EARTH_RADIUS_KM = 6371;
+
+export function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad;
+  const dLng = (bLng - aLng) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h));
+}
+
+export function effectivePrice(station: Pick<Station, 'brand' | 'pricePerLitre'>, discounts: Profile['discounts']): number {
+  const off = discounts[station.brand.trim().toUpperCase()] ?? 0;
+  return Math.max(0, station.pricePerLitre - off);
+}
+
+/**
+ * Ranks stations by the real cost of filling up there, including the fuel burned on the
+ * round trip from the user's position. Baseline is the nearest station: that is what the
+ * user does if they don't bother. Every station passed in must have a finite `km`.
+ */
+export function rankStations(stations: (Station & { km: number })[], profile: Profile): RankedStation[] {
+  if (stations.length === 0) return [];
+  const burnPerKm = profile.consumptionL100 / 100;
+
+  const costed = stations.map((s) => {
+    const eff = effectivePrice(s, profile.discounts);
+    const detourCost = 2 * s.km * burnPerKm * eff;
+    return { ...s, effectivePrice: eff, detourCost, totalCost: profile.litres * eff + detourCost };
+  });
+
+  const nearest = costed.reduce((a, b) => (b.km < a.km ? b : a));
+
+  return costed
+    .map((s) => {
+      const priceGap = nearest.effectivePrice - s.effectivePrice; // €/L cheaper than nearest
+      const extraDetour = s.detourCost - nearest.detourCost; // € more spent driving
+      let breakEvenLitres: number | null = null;
+      if (s !== nearest && priceGap > 0) breakEvenLitres = Math.max(0, extraDetour / priceGap);
+      return { ...s, isNearest: s === nearest, savingVsNearest: nearest.totalCost - s.totalCost, breakEvenLitres };
+    })
+    .sort((a, b) => a.totalCost - b.totalCost || a.km - b.km);
+}
