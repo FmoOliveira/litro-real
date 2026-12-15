@@ -1,7 +1,15 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { effectivePrice, haversineKm, rankStations, type Profile, type Station } from '../src/savings.ts';
+import {
+  DEFAULT_PROFILE,
+  effectivePrice,
+  haversineKm,
+  rankStations,
+  sanitizeProfile,
+  type Profile,
+  type Station,
+} from '../src/savings.ts';
 
 const base: Omit<Station, 'id' | 'brand' | 'pricePerLitre'> = {
   name: 'x', lat: 38.7, lng: -9.1, address: '', municipality: 'Lisboa', updatedAt: '',
@@ -62,4 +70,26 @@ test('nearest has zero saving and no break-even; more expensive ones have no bre
 
 test('empty input', () => {
   assert.deepEqual(rankStations([], profile()), []);
+});
+
+test('ties on total cost: the closer station ranks first', () => {
+  const r = rankStations([st(1, 'A', 1.8, 3), st(2, 'B', 1.8, 3)], profile());
+  assert.deepEqual(r.map((s) => s.id), [1, 2]);
+});
+
+test('sanitizeProfile: defaults for garbage input', () => {
+  for (const raw of [null, undefined, 'x', 42, [], {}]) assert.deepEqual(sanitizeProfile(raw), DEFAULT_PROFILE);
+});
+
+test('sanitizeProfile: clamps out-of-range and non-finite numbers', () => {
+  const p = sanitizeProfile({ fuel: 'gasoline_95', litres: 9999, consumptionL100: -1, radiusKm: Number.NaN });
+  assert.deepEqual(p, { fuel: 'gasoline_95', litres: 150, consumptionL100: 2, radiusKm: DEFAULT_PROFILE.radiusKm, discounts: {} });
+  assert.equal(sanitizeProfile({ litres: '40' }).litres, DEFAULT_PROFILE.litres, 'strings are not numbers');
+  assert.equal(sanitizeProfile({ fuel: '' }).fuel, DEFAULT_PROFILE.fuel);
+});
+
+test('sanitizeProfile: discounts are upper-cased, capped at 1 €/L, zero/invalid dropped', () => {
+  const p = sanitizeProfile({ discounts: { ' galp ': 0.1, bp: 5, prio: 0, repsol: 'x', cepsa: -0.2 } });
+  assert.deepEqual(p.discounts, { GALP: 0.1, BP: 1 });
+  assert.deepEqual(sanitizeProfile({ discounts: null }).discounts, {});
 });

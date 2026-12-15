@@ -1,6 +1,6 @@
 // I/O boundary: API Aberta (DGEG fuel prices + municipality geography) and OSRM road distances.
 // Everything coming over the wire is validated here before it reaches the domain model.
-import { haversineKm, Station } from './savings';
+import { haversineKm, type Station } from './savings.ts';
 
 const API = 'https://api.apiaberta.pt/v1';
 const OSRM = 'https://router.project-osrm.org/table/v1/driving';

@@ -21,6 +21,36 @@ export type Profile = {
   discounts: Record<string, number>; // brand (upper-case) -> € off per litre
 };
 
+export const DEFAULT_PROFILE: Profile = {
+  fuel: 'diesel',
+  litres: 40,
+  consumptionL100: 6,
+  radiusKm: 10,
+  discounts: {},
+};
+
+// Bounds keep corrupted storage or stray input from producing nonsense rankings.
+const clamp = (v: unknown, min: number, max: number, fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+
+export function sanitizeProfile(raw: unknown): Profile {
+  const p = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  const discounts: Record<string, number> = {};
+  if (typeof p.discounts === 'object' && p.discounts !== null) {
+    for (const [brand, off] of Object.entries(p.discounts)) {
+      const v = clamp(off, 0, 1, 0);
+      if (v > 0) discounts[brand.trim().toUpperCase()] = v;
+    }
+  }
+  return {
+    fuel: typeof p.fuel === 'string' && p.fuel ? p.fuel : DEFAULT_PROFILE.fuel,
+    litres: clamp(p.litres, 1, 150, DEFAULT_PROFILE.litres),
+    consumptionL100: clamp(p.consumptionL100, 2, 30, DEFAULT_PROFILE.consumptionL100),
+    radiusKm: clamp(p.radiusKm, 2, 40, DEFAULT_PROFILE.radiusKm),
+    discounts,
+  };
+}
+
 export type RankedStation = Station & {
   km: number; // one-way road km (or estimate)
   effectivePrice: number; // € per litre after the user's own discount

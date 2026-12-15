@@ -48,16 +48,25 @@ No account, no backend, no tracking. Your settings (fuel, litres, consumption, r
 ```bash
 npm install
 npx expo start          # Expo Go / dev build on a phone, or press w for web
-npm test                # decision model unit tests (Node ≥ 22.18, native TS)
 npm run typecheck
 npm run lint
 ```
 
+## Tests
+
+| Command | What it runs |
+|---|---|
+| `npm test` | Unit tests (Node ≥ 22.18, native TS). `test/savings.test.ts` covers the decision model and profile validation. `test/api.test.ts` covers the API Aberta/OSRM boundary with a stubbed `fetch`: paging, payload validation, caching, 429/5xx/offline errors and the OSRM fallback. |
+| `npm run test:e2e` | Playwright simulation of the app. The production web bundle (`expo export`) runs in a mobile Chromium (Pixel 7, pt-PT) with a fake GPS fix in Lisboa and a simulated API Aberta + OSRM backend (`e2e/fixtures.ts`). It covers first launch, the verdict and ranking, 12 L vs 40 L, discounts, fuel and radius changes, persistence and corrupted storage, denied location, rate limiting with retry, routing down, no stations, and map hand-off. Any real network request, console error or page error fails the test. |
+| `npm run test:live` | Contract check against the **real** API Aberta and OSRM, through `src/api.ts`. It's opt-in because it needs network and quota. Run it when upstream may have changed. |
+
+CI runs unit tests, typecheck, lint and E2E on every push.
+
 ## Code map
 
-- `src/savings.ts`: the pure decision model (effective price, detour cost, ranking vs nearest, break-even litres). Unit tested.
+- `src/savings.ts`: the pure decision model (effective price, detour cost, ranking vs nearest, break-even litres) and profile validation. Unit tested.
 - `src/api.ts`: the I/O boundary. It calls API Aberta and OSRM, validates every payload, serialises paging to stay under the anonymous 30 req/min limit, and caches results for 30 minutes.
-- `src/settings.ts`: profile persistence (AsyncStorage), with bounds checks on load.
+- `src/settings.ts`: profile persistence (AsyncStorage), validated on load.
 - `App.tsx`: a single screen.
 
 ## Known limits

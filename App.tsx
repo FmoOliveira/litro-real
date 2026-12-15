@@ -13,8 +13,8 @@ import {
   View,
 } from 'react-native';
 import { ApiError, Distanced, Fuel, fetchFuels, stationsNear, withRoadDistance } from './src/api';
-import { Profile, RankedStation, rankStations } from './src/savings';
-import { DEFAULT_PROFILE, loadProfile, sanitizeProfile, saveProfile } from './src/settings';
+import { DEFAULT_PROFILE, Profile, RankedStation, rankStations, sanitizeProfile } from './src/savings';
+import { loadProfile, saveProfile } from './src/settings';
 
 // Below this a detour isn't worth the time, even if it's technically cheaper.
 const WORTH_IT_EUR = 0.5;
@@ -151,7 +151,7 @@ export default function App() {
           <Pressable
             key={f.slug}
             accessibilityRole="button"
-            accessibilityState={{ selected: f.slug === profile.fuel }}
+            aria-selected={f.slug === profile.fuel}
             onPress={() => update({ fuel: f.slug })}
             style={[styles.chip, f.slug === profile.fuel && styles.chipOn]}
           >
@@ -171,7 +171,7 @@ export default function App() {
         </Text>
       ) : null}
 
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: showDiscounts }} onPress={() => setShowDiscounts((v) => !v)}>
+      <Pressable accessibilityRole="button" aria-expanded={showDiscounts} onPress={() => setShowDiscounts((v) => !v)}>
         <Text style={styles.link}>{showDiscounts ? '▾' : '▸'} Os meus descontos por marca (cartões, supermercado)</Text>
       </Pressable>
       {showDiscounts && (
@@ -206,7 +206,7 @@ export default function App() {
       )}
 
       {best && nearest && (
-        <View style={[styles.verdict, worthIt ? styles.verdictYes : styles.verdictNo]} accessibilityLiveRegion="polite">
+        <View style={[styles.verdict, worthIt ? styles.verdictYes : styles.verdictNo]} aria-live="polite">
           {worthIt ? (
             <>
               <Text style={styles.verdictTitle}>Compensa: poupas {eur(best.savingVsNearest)}</Text>
