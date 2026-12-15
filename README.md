@@ -40,6 +40,7 @@ Mais Gasolina's web calculator [*"Compensa o desvio?"*](https://www.maisgasolina
 - **Prices**: DGEG, via [API Aberta](https://api.apiaberta.pt) `/v1/fuel/stations` and `/v1/fuel/prices` (updated daily at about 07:30)
 - **Which districts to query**: API Aberta `/v1/geo/municipalities` (municipality centroids and their district)
 - **Road distance**: [OSRM](https://project-osrm.org) table API on OpenStreetMap data. If OSRM is unavailable, the app falls back to straight-line distance × 1.3 and labels the result as estimated.
+- **Brand logos**: each brand's own website icon, fetched at runtime through Google's favicon service (`src/brands.ts`). Nothing is bundled. Only the brand domain is sent, never your location. Unlisted brands, and any icon that fails to load, show a coloured monogram instead.
 
 No account, no backend, no tracking. Your settings (fuel, litres, consumption, radius, discounts) stay on the device.
 

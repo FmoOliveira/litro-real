@@ -47,6 +47,25 @@ test.describe('first launch', () => {
   });
 });
 
+test.describe('brand logos', () => {
+  test('each card shows its brand logo, with a monogram when the logo fails', async ({ page, backend }) => {
+    backend.brokenLogos = ['prio.pt'];
+    await launch(page);
+    const [longe, medio, perto] = await stationCards(page).all();
+
+    // react-native-web renders <Image> as a div wrapping a real <img>; it must have decoded.
+    await expect.poll(() => medio.getByTestId('brand-logo').locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    await expect(perto.getByTestId('brand-logo')).toBeVisible();
+    await expect(longe.getByTestId('brand-logo')).toHaveCount(0);
+    await expect(longe.getByTestId('brand-monogram')).toHaveText('PR');
+
+    const logoDomains = backend.requests.filter((u) => u.pathname === '/s2/favicons').map((u) => u.searchParams.get('domain'));
+    expect(new Set(logoDomains)).toEqual(new Set(['prio.pt', 'galp.com', 'moeveglobal.com']));
+    // Decorative: the brand name is in the card text, logos stay out of the accessible name.
+    await expect(medio).toHaveAccessibleName(/^2 Posto Médio GALP/);
+  });
+});
+
 test.describe('re-ranking without refetching', () => {
   test('"só meto 20 €": a 12 L fill flips the verdict', async ({ page, backend }) => {
     await launch(page);

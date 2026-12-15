@@ -21,6 +21,9 @@ export type Profile = {
   discounts: Record<string, number>; // brand (upper-case) -> € off per litre
 };
 
+/** One normalisation for brand names everywhere (discount keys, logos, brand lists). */
+export const brandKey = (brand: string) => brand.trim().toUpperCase();
+
 export const DEFAULT_PROFILE: Profile = {
   fuel: 'diesel',
   litres: 40,
@@ -39,7 +42,7 @@ export function sanitizeProfile(raw: unknown): Profile {
   if (typeof p.discounts === 'object' && p.discounts !== null) {
     for (const [brand, off] of Object.entries(p.discounts)) {
       const v = clamp(off, 0, 1, 0);
-      if (v > 0) discounts[brand.trim().toUpperCase()] = v;
+      if (v > 0) discounts[brandKey(brand)] = v;
     }
   }
   return {
@@ -73,7 +76,7 @@ export function haversineKm(aLat: number, aLng: number, bLat: number, bLng: numb
 }
 
 export function effectivePrice(station: Pick<Station, 'brand' | 'pricePerLitre'>, discounts: Profile['discounts']): number {
-  const off = discounts[station.brand.trim().toUpperCase()] ?? 0;
+  const off = discounts[brandKey(station.brand)] ?? 0;
   return Math.max(0, station.pricePerLitre - off);
 }
 

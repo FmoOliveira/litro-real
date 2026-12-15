@@ -16,6 +16,11 @@ export const GASOLINE: FixtureStation[] = [
   { id: 12, name: 'Gasolina Longe', brand: 'BP', price: 1.84, crowKm: 3, roadM: 4000 },
 ];
 
+const PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+);
+
 const coords = (s: FixtureStation) => ({ lat: +(HOME.latitude + s.crowKm * KM_LAT).toFixed(6), lng: HOME.longitude });
 
 export type Backend = {
@@ -26,6 +31,7 @@ export type Backend = {
   stations: Record<string, FixtureStation[]>;
   fuelsAvailable: boolean;
   osrmUp: boolean;
+  brokenLogos: string[];
 };
 
 // The real APIs send CORS headers; a fulfilled route must too or the browser rejects the response.
@@ -73,6 +79,14 @@ async function installBackend(page: Page, backend: Backend) {
     }
   });
 
+  // Brand logos (Google favicon service). Domains in `backend.brokenLogos` answer 404 like a dead icon.
+  await page.route('https://www.google.com/s2/favicons**', (route) => {
+    const url = new URL(route.request().url());
+    backend.requests.push(url);
+    if (backend.brokenLogos.includes(url.searchParams.get('domain') ?? '')) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ contentType: 'image/png', body: PIXEL_PNG });
+  });
+
   await page.route('https://router.project-osrm.org/**', (route) => {
     const url = new URL(route.request().url());
     backend.requests.push(url);
@@ -99,6 +113,7 @@ export const test = base.extend<Fixtures>({
       stations: { diesel: DIESEL, gasoline_95: GASOLINE },
       fuelsAvailable: true,
       osrmUp: true,
+      brokenLogos: [],
     };
     await installBackend(page, backend);
     await use(backend);
@@ -110,7 +125,7 @@ export const test = base.extend<Fixtures>({
     async ({ page, baseURL }, use) => {
       const problems: string[] = [];
       const local = new URL(baseURL!).origin;
-      const mocked = ['https://api.apiaberta.pt', 'https://router.project-osrm.org'];
+      const mocked = ['https://api.apiaberta.pt', 'https://router.project-osrm.org', 'https://www.google.com'];
       page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
       page.on('console', (m) => m.type() === 'error' && !/status of (4|5)\d\d/.test(m.text()) && problems.push(`console: ${m.text()}`));
       page.on('request', (r: Request) => {

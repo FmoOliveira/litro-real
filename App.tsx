@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Linking,
   Pressable,
   ScrollView,
@@ -13,7 +14,8 @@ import {
   View,
 } from 'react-native';
 import { ApiError, Distanced, Fuel, fetchFuels, stationsNear, withRoadDistance } from './src/api';
-import { DEFAULT_PROFILE, Profile, RankedStation, rankStations, sanitizeProfile } from './src/savings';
+import { brandLogoUrl, brandMonogram } from './src/brands';
+import { DEFAULT_PROFILE, Profile, RankedStation, brandKey, rankStations, sanitizeProfile } from './src/savings';
 import { loadProfile, saveProfile } from './src/settings';
 
 // Below this a detour isn't worth the time, even if it's technically cheaper.
@@ -62,6 +64,25 @@ function NumberField(props: { label: string; value: number; onChange: (v: number
         />
         <Text style={styles.suffix}>{props.suffix}</Text>
       </View>
+    </View>
+  );
+}
+
+// Decorative: the brand name is already in the card text, so screen readers skip the logo.
+function BrandLogo({ brand }: { brand: string }) {
+  const url = brandLogoUrl(brand);
+  const [failed, setFailed] = useState(false);
+  if (url && !failed) {
+    return (
+      <View style={[styles.logo, styles.logoTile]} aria-hidden>
+        <Image source={{ uri: url }} style={styles.logoImage} onError={() => setFailed(true)} testID="brand-logo" />
+      </View>
+    );
+  }
+  const { initials, color } = brandMonogram(brand);
+  return (
+    <View style={[styles.logo, styles.monogram, { backgroundColor: color }]} aria-hidden testID="brand-monogram">
+      <Text style={styles.monogramText}>{initials}</Text>
     </View>
   );
 }
@@ -124,7 +145,7 @@ export default function App() {
     [profile, search],
   );
   const brands = useMemo(
-    () => [...new Set(search.state === 'done' ? search.stations.map((s) => s.brand.trim().toUpperCase()) : [])].sort(),
+    () => [...new Set(search.state === 'done' ? search.stations.map((s) => brandKey(s.brand)) : [])].sort(),
     [search],
   );
 
@@ -250,6 +271,7 @@ export default function App() {
           >
             <View style={styles.cardTop}>
               <Text style={styles.rank}>{index + 1}</Text>
+              <BrandLogo brand={item.brand} />
               <View style={styles.grow}>
                 <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
                 <Text style={styles.meta} numberOfLines={2}>
@@ -324,6 +346,11 @@ const styles = StyleSheet.create({
   verdictBody: { fontSize: 14, color: '#24302B' },
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 12, marginBottom: 8 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
+  logo: { width: 32, height: 32, borderRadius: 8 },
+  logoTile: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#E4E8EC', alignItems: 'center', justifyContent: 'center' },
+  logoImage: { width: 22, height: 22 },
+  monogram: { alignItems: 'center', justifyContent: 'center' },
+  monogramText: { color: '#fff', fontSize: 12, fontWeight: '800' },
   rank: { fontSize: 16, fontWeight: '800', color: '#8A9690', width: 22 },
   name: { fontSize: 15, fontWeight: '700', color: '#14231D' },
   meta: { fontSize: 12, color: '#5A6661' },
