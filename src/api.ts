@@ -8,19 +8,26 @@ const PAGE_SIZE = 100; // API Aberta max for /fuel/stations
 const MAX_PAGES_PER_DISTRICT = 10;
 const DISTRICT_MARGIN_KM = 25; // municipality centroids can sit this far from their borders
 const OSRM_MAX_DESTINATIONS = 90; // public OSRM table limit is 100 coordinates
+const REQUEST_TIMEOUT_MS = 15_000; // a hung upstream must end in an error, not an endless spinner
 
 export class ApiError extends Error {}
 
 async function getJson(url: string): Promise<unknown> {
-  let res: Response;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
   try {
-    res = await fetch(url, { headers: { Accept: 'application/json' } });
-  } catch {
-    throw new ApiError('Sem ligação à internet.');
+    let res: Response;
+    try {
+      res = await fetch(url, { headers: { Accept: 'application/json' }, signal: abort.signal });
+    } catch {
+      throw new ApiError(abort.signal.aborted ? 'O serviço não respondeu a tempo. Tenta outra vez.' : 'Sem ligação à internet.');
+    }
+    if (res.status === 429) throw new ApiError('Demasiados pedidos à API Aberta. Tenta daqui a um minuto.');
+    if (!res.ok) throw new ApiError(`API respondeu ${res.status}.`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
   }
-  if (res.status === 429) throw new ApiError('Demasiados pedidos à API Aberta. Tenta daqui a um minuto.');
-  if (!res.ok) throw new ApiError(`API respondeu ${res.status}.`);
-  return res.json();
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;

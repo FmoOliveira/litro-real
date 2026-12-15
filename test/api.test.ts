@@ -8,14 +8,14 @@ type Api = typeof import('../src/api.ts');
 let instance = 0;
 const freshApi = () => import(`../src/api.ts?i=${instance++}`) as Promise<Api>;
 
-type Handler = (url: URL) => Response | Promise<Response>;
+type Handler = (url: URL, signal?: AbortSignal) => Response | Promise<Response>;
 let calls: URL[] = [];
 const realFetch = globalThis.fetch;
 function stubFetch(handler: Handler) {
-  globalThis.fetch = (async (input: string | URL | Request) => {
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     calls.push(url);
-    return handler(url);
+    return handler(url, init?.signal ?? undefined);
   }) as typeof fetch;
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -71,6 +71,26 @@ test('network failure becomes an offline ApiError', async () => {
     throw new TypeError('fetch failed');
   });
   await assert.rejects(api.fetchFuels(), (e) => e instanceof api.ApiError && /internet/.test(e.message));
+});
+
+test('a hung upstream times out after 15 s with its own message', async (t) => {
+  const api = await freshApi();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let signal: AbortSignal | undefined;
+  stubFetch(
+    (_, s) =>
+      new Promise((_resolve, reject) => {
+        // like real fetch: never answers, but rejects when aborted
+        signal = s;
+        s?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      }),
+  );
+  const result = assert.rejects(api.fetchFuels(), (e) => e instanceof api.ApiError && /não respondeu a tempo/.test(e.message));
+  await Promise.resolve();
+  t.mock.timers.tick(14_999);
+  assert.equal(signal?.aborted, false);
+  t.mock.timers.tick(1);
+  await result;
 });
 
 // ---------- fuels ----------
